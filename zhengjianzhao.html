@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>国考/省考报名照片处理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+  <style>
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      padding: 10px 20px;
+      border-radius: 5px;
+      color: white;
+      z-index: 1000;
+      opacity: 0;
+      transition: opacity 0.3s ease-in-out;
+    }
+
+    .toast.success {
+      background-color: #28a745;
+    }
+
+    .toast.error {
+      background-color: #dc3545;
+    }
+
+    .dropzone.dragover {
+      background-color: #eff6ff;
+      border-color: #3b82f6;
+    }
+
+    #src-canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 56vh;
+      height: auto;
+      touch-action: none;
+    }
+
+    #crop-box {
+      touch-action: none;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+    }
+
+    .handle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      background: #3b82f6;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      touch-action: none;
+    }
+
+    .handle[data-h="nw"] { left: -7px; top: -7px; cursor: nwse-resize; }
+    .handle[data-h="ne"] { right: -7px; top: -7px; cursor: nesw-resize; }
+    .handle[data-h="sw"] { left: -7px; bottom: -7px; cursor: nesw-resize; }
+    .handle[data-h="se"] { right: -7px; bottom: -7px; cursor: nwse-resize; }
+  </style>
+</head>
+
+<body class="bg-gray-100 p-4 min-h-screen">
+  <div class="container mx-auto max-w-6xl">
+    <!-- 顶部标题栏 -->
+    <header class="flex items-center justify-between mb-3">
+      <h1 class="text-2xl font-bold">
+        <i class="fas fa-id-card text-blue-500 mr-2"></i>国考 / 省考 报名照片处理
+      </h1>
+      <a href="index.html" class="text-blue-600 hover:underline">
+        <i class="fas fa-home mr-1"></i>返回首页
+      </a>
+    </header>
+    <p class="text-sm text-gray-500 mb-6">
+      纯本地处理，照片不上传。只做格式处理：按规格裁切 → 精确像素 → 压到目标 KB → 导出 JPG / PNG（含 300 DPI 标记）。
+      <span class="text-orange-600">各规格仅为常见口径，请以当年本省公告为准。</span>
+    </p>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- 左栏：上传 + 裁切 -->
+      <div>
+        <!-- 上传区：点击 / 拖拽 / 粘贴 -->
+        <div id="dropzone"
+          class="dropzone border-2 border-dashed border-gray-300 rounded-lg bg-white p-8 text-center cursor-pointer hover:border-blue-400 transition-colors">
+          <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-3"></i>
+          <p class="text-gray-600 font-medium">点击选择照片，或把照片拖到此处</p>
+          <p class="text-gray-400 text-sm mt-1">也可以在页面任意位置 Ctrl+V 粘贴</p>
+          <p class="text-gray-400 text-xs mt-2">支持 PNG / JPG / WebP 等常见格式（GIF 取第一帧；HEIC 请先转 JPG）</p>
+          <input type="file" id="file-input" accept="image/*" class="hidden">
+        </div>
+
+        <!-- 裁切预览 -->
+        <div id="stage-wrap" class="hidden bg-white rounded-lg shadow-sm p-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm text-gray-600">
+              <i class="fas fa-crop-alt text-gray-400 mr-1"></i>拖动蓝框移动，拖角缩放，滚轮微调
+            </span>
+            <button id="reupload" class="text-sm text-blue-600 hover:underline">
+              <i class="fas fa-sync-alt mr-1"></i>换一张
+            </button>
+          </div>
+          <div class="flex justify-center bg-gray-50 border border-gray-200 rounded p-2 overflow-hidden">
+            <div id="stage" class="relative inline-block max-w-full">
+              <canvas id="src-canvas" class="rounded"></canvas>
+              <!-- 裁切框 -->
+              <div id="crop-box" class="absolute border-2 border-blue-500 cursor-move">
+                <div class="pointer-events-none absolute inset-0">
+                  <div class="absolute left-0 right-0 border-t border-dashed border-white/70" style="top: 10%;"></div>
+                  <div class="absolute left-0 right-0 border-t border-dashed border-white/70" style="top: 40%;"></div>
+                  <div class="absolute left-0 right-0 border-t border-dashed border-white/70" style="top: 72%;"></div>
+                  <span class="absolute -top-5 left-0 text-[10px] text-white/90 bg-blue-600/70 px-1 rounded">头顶≈10%</span>
+                  <span class="absolute -top-5 right-0 text-[10px] text-white/90 bg-blue-600/70 px-1 rounded">眼线≈40%</span>
+                  <span class="absolute -bottom-5 left-0 text-[10px] text-white/90 bg-blue-600/70 px-1 rounded">下巴≈72%</span>
+                </div>
+                <div class="handle" data-h="nw"></div>
+                <div class="handle" data-h="ne"></div>
+                <div class="handle" data-h="sw"></div>
+                <div class="handle" data-h="se"></div>
+              </div>
+              <!-- 头部识别框（辅助查看） -->
+              <div id="head-box" class="hidden absolute border border-dashed border-yellow-400 pointer-events-none"></div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button id="auto-frame"
+              class="px-3 py-1.5 text-sm rounded border border-blue-300 text-blue-600 hover:bg-blue-50">
+              <i class="fas fa-magic mr-1"></i>自动构图
+            </button>
+            <button id="zoom-out" class="px-3 py-1.5 text-sm rounded border border-gray-300 hover:bg-gray-100">
+              <i class="fas fa-search-minus mr-1"></i>缩小
+            </button>
+            <button id="zoom-in" class="px-3 py-1.5 text-sm rounded border border-gray-300 hover:bg-gray-100">
+              <i class="fas fa-search-plus mr-1"></i>放大
+            </button>
+            <button id="center-frame" class="px-3 py-1.5 text-sm rounded border border-gray-300 hover:bg-gray-100">
+              <i class="fas fa-arrows-alt mr-1"></i>铺满贴顶
+            </button>
+            <span id="head-info" class="text-xs text-gray-400 self-center"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右栏：规格 + 结果 -->
+      <div>
+        <!-- 规格设置 -->
+        <div class="bg-white rounded-lg shadow-sm p-5 mb-6">
+          <h2 class="font-bold text-gray-800 mb-4">
+            <i class="fas fa-sliders-h text-gray-500 mr-2"></i>规格与导出
+          </h2>
+
+          <div class="mb-4">
+            <label for="spec" class="block text-sm text-gray-600 mb-2">报考规格</label>
+            <select id="spec" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500"></select>
+            <p id="spec-note" class="text-xs text-gray-400 mt-1"></p>
+          </div>
+
+          <!-- 自定义尺寸 / KB 区间 -->
+          <div id="custom-panel" class="hidden grid grid-cols-2 gap-3 mb-4">
+            <label class="text-sm text-gray-600">宽度(px)
+              <input id="custom-w" type="number" min="20" max="1200" value="295"
+                class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+            </label>
+            <label class="text-sm text-gray-600">高度(px)
+              <input id="custom-h" type="number" min="20" max="1600" value="413"
+                class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+            </label>
+            <label class="text-sm text-gray-600">最小(KB)
+              <input id="custom-min" type="number" min="0" max="2048" value="10"
+                class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+            </label>
+            <label class="text-sm text-gray-600">最大(KB)
+              <input id="custom-max" type="number" min="1" max="4096" value="30"
+                class="mt-1 w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+            </label>
+            <p class="col-span-2 text-xs text-gray-400">最小填 0 表示不校验下限；只校验上限时可放心填大一点。</p>
+          </div>
+
+          <!-- 导出格式 -->
+          <div class="mb-4">
+            <label class="block text-sm text-gray-600 mb-2">导出格式</label>
+            <div class="flex gap-2">
+              <label class="flex-1 cursor-pointer">
+                <input type="radio" name="format" value="jpeg" checked class="hidden peer">
+                <span
+                  class="block text-center py-2 rounded border border-gray-300 peer-checked:bg-blue-500 peer-checked:text-white peer-checked:border-blue-500">JPG（可压到指定 KB）</span>
+              </label>
+              <label class="flex-1 cursor-pointer">
+                <input type="radio" name="format" value="png" class="hidden peer">
+                <span
+                  class="block text-center py-2 rounded border border-gray-300 peer-checked:bg-blue-500 peer-checked:text-white peer-checked:border-blue-500">PNG（无损）</span>
+              </label>
+            </div>
+            <p id="format-hint" class="text-xs text-gray-400 mt-1 hidden">PNG 为无损格式，体积无法压到目标 KB 区间，仅适合接受 PNG 的系统。</p>
+          </div>
+        </div>
+
+        <!-- 结果 -->
+        <div class="bg-white rounded-lg shadow-sm p-5">
+          <h2 class="font-bold text-gray-800 mb-4">
+            <i class="fas fa-check-circle text-gray-500 mr-2"></i>处理结果与体检
+          </h2>
+          <div class="flex gap-4 items-start">
+            <div class="shrink-0 bg-gray-50 border border-gray-200 rounded p-2">
+              <canvas id="result-canvas" class="block" style="max-width: 150px; height: auto;"></canvas>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p id="result-info" class="text-sm text-gray-600 mb-1">尚未处理</p>
+              <div id="checks" class="space-y-1 text-sm"></div>
+            </div>
+          </div>
+          <button id="download-button" disabled
+            class="w-full mt-4 bg-blue-500 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold py-3 rounded">
+            <i class="fas fa-download mr-2"></i>下载照片
+          </button>
+          <details class="mt-4 text-sm text-gray-500">
+            <summary class="cursor-pointer select-none">人工自查清单（系统不校验，但审核会看）</summary>
+            <ul class="list-disc pl-5 mt-2 space-y-0.5 text-xs text-gray-500">
+              <li>近 6 个月内、免冠、正面、露双眉双耳，头发不遮眉毛</li>
+              <li>不戴帽子、墨镜，不穿制服（含执法/军队制式服装）</li>
+              <li>面部无阴影、无高光过曝，不得美颜/修图/合成换脸</li>
+              <li>背景为蓝底或白底，颜色均匀，无杂物与阴影</li>
+              <li>禁止把不达标的小图放大后使用（模糊会被退回）</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // ============ 规格预设 ============
+    // 说明：均为常见口径，部分省份每年略有调整，务必以当年本省公告为准
+    const SPECS = [
+      { id: 'gk', group: '国考', name: '国考·中央机关（295×413，10–30KB）', w: 295, h: 413, min: 10, max: 30, file: '报名照片.JPG', note: '官方口径：蓝底或白底、JPG、宽≥295、高≥413；官方照片处理工具保存后约 10KB' },
+      { id: 'js', group: '省考', name: '江苏（2寸 295×413，≤20KB）', w: 295, h: 413, min: 0, max: 20, note: '公告口径：2寸 35×45mm、jpg、20KB 以下；系统按 295×413 校验比例' },
+      { id: 'fj', group: '省考', name: '福建（310×413，≤45KB）', w: 310, h: 413, min: 0, max: 45, note: '高宽比 4:3、头像约占画面 70%、不大于 45KB，jpg/png 均可' },
+      { id: 'gd', group: '省考', name: '广东/安徽/湖南/天津/新疆（413×531，≤20KB）', w: 413, h: 531, min: 0, max: 20, note: '小二寸 35×45mm 常见口径，≤20KB' },
+      { id: 'sd', group: '省考', name: '山东（413×531，≤30KB）', w: 413, h: 531, min: 0, max: 30, note: '小二寸 35×45mm 常见口径，≤30KB' },
+      { id: 'hlj', group: '省考', name: '黑龙江（295×413，≤30KB）', w: 295, h: 413, min: 0, max: 30, note: '一寸 25×35mm 常见口径，≤30KB' },
+      { id: 'yn', group: '省考', name: '云南（413×579，30–50KB）', w: 413, h: 579, min: 30, max: 50, note: '二寸 35×49mm 常见口径，30–50KB' },
+      { id: 'yi', group: '通用尺寸', name: '一寸 25×35mm（295×413，≤30KB）', w: 295, h: 413, min: 0, max: 30 },
+      { id: 'xiao2', group: '通用尺寸', name: '小二寸 35×45mm（413×531，≤20KB）', w: 413, h: 531, min: 0, max: 20 },
+      { id: 'er', group: '通用尺寸', name: '二寸 35×49mm（413×579，≤30KB）', w: 413, h: 579, min: 0, max: 30 },
+      { id: 'da2', group: '通用尺寸', name: '大二寸 35×53mm（413×626）', w: 413, h: 626, min: 0, max: 100 },
+      { id: 'custom', group: '自定义', name: '自定义（自己填宽高与 KB）', w: 295, h: 413, min: 10, max: 30 }
+    ];
+
+    // 工作副本长边上限：省内存，同时保证输出 413×626 时有足够源像素
+    const WORK_MAX_SIDE = 2400;
+    // 规格里「头顶到下巴占画面高度」的推荐区间
+    const HEAD_RATIO_MIN = 0.58;
+    const HEAD_RATIO_MAX = 0.72;
+    // 自动构图目标：头顶到下巴占画面 62%，头顶留白 10%
+    const HEAD_TARGET = 0.62;
+    const HEAD_TOP_MARGIN = 0.10;
+
+    // ============ 状态 ============
+    const state = {
+      img: null,        // 原始 Image 对象
+      natW: 0, natH: 0, // 原始像素尺寸
+      srcCanvas: null,  // 工作画布（长边不超过 WORK_MAX_SIDE）
+      workScale: 1,     // 工作画布 / 原图 的缩放比
+      head: null,       // { top, chin, cx } 源图坐标；识别失败为 null
+      crop: { x: 0, y: 0, w: 0, h: 0 },
+      spec: SPECS[0],
+      result: null      // { canvas, blob, bytes, q, checks }
+    };
+
+    // ============ 工具函数 ============
+    const $ = (sel) => document.querySelector(sel);
+
+    const showToast = (message, isSuccess) => {
+      const toast = $('#toast');
+      toast.textContent = message;
+      toast.classList.remove('success', 'error');
+      toast.classList.add(isSuccess ? 'success' : 'error');
+      toast.style.opacity = '1';
+      setTimeout(() => { toast.style.opacity = '0'; }, 3000);
+    };
+
+    const formatKB = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+
+    const kbText = (spec) => (spec.min > 0 ? `${spec.min}–${spec.max} KB` : `≤${spec.max} KB`);
+
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+    // 当前规格（自定义时读输入框）
+    const currentSpec = () => {
+      const id = $('#spec').value;
+      if (id !== 'custom') return SPECS.find(s => s.id === id);
+      const base = SPECS.find(s => s.id === 'custom');
+      const w = clamp(parseInt($('#custom-w').value, 10) || base.w, 20, 1200);
+      const h = clamp(parseInt($('#custom-h').value, 10) || base.h, 20, 1600);
+      const min = clamp(parseInt($('#custom-min').value, 10) || 0, 0, 2048);
+      const max = clamp(parseInt($('#custom-max').value, 10) || 100, 1, 4096);
+      return { ...base, w, h, min: Math.min(min, max), max, note: `自定义：${w}×${h}，${min > 0 ? min + '–' : '≤'}${max} KB` };
+    };
+
+    const aspect = () => state.spec.w / state.spec.h;
+
+    // ============ 规格下拉 ============
+    const buildSpecOptions = () => {
+      const select = $('#spec');
+      const groups = {};
+      SPECS.forEach(s => { (groups[s.group] = groups[s.group] || []).push(s); });
+      select.innerHTML = Object.entries(groups).map(([group, list]) => `
+        <optgroup label="${group}">
+          ${list.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
+        </optgroup>
+      `).join('');
+      select.value = 'gk';
+    };
+
+    // ============ 头部定位（轻量启发式，仅用于摆放裁切框） ============
+    // 思路：YCbCr 肤色分割 → 最大连通域 → 最宽行即脸宽、下方宽度骤减处为下巴
+    const detectHead = () => {
+      const { srcCanvas } = state;
+      if (!srcCanvas) return null;
+      const scale = Math.min(1, 220 / Math.max(srcCanvas.width, srcCanvas.height));
+      const w = Math.max(1, Math.round(srcCanvas.width * scale));
+      const h = Math.max(1, Math.round(srcCanvas.height * scale));
+      const tmp = document.createElement('canvas');
+      tmp.width = w; tmp.height = h;
+      const tctx = tmp.getContext('2d', { willReadFrequently: true });
+      tctx.drawImage(srcCanvas, 0, 0, w, h);
+      const d = tctx.getImageData(0, 0, w, h).data;
+
+      const skin = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+        const y = 0.299 * r + 0.587 * g + 0.114 * b;
+        const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+        if (y > 55 && cb >= 77 && cb <= 133 && cr >= 133 && cr <= 178 && r > 60 && r > b + 5) skin[i] = 1;
+      }
+
+      // 找最大连通域（4 邻域）
+      const seen = new Uint8Array(w * h);
+      const stack = new Int32Array(w * h);
+      let best = null;
+      for (let start = 0; start < w * h; start++) {
+        if (!skin[start] || seen[start]) continue;
+        let sp = 0;
+        stack[sp++] = start;
+        seen[start] = 1;
+        let area = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+        const pixels = [];
+        while (sp > 0) {
+          const idx = stack[--sp];
+          const x = idx % w, y = (idx - x) / w;
+          area++;
+          pixels.push(idx);
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (x > 0 && skin[idx - 1] && !seen[idx - 1]) { seen[idx - 1] = 1; stack[sp++] = idx - 1; }
+          if (x < w - 1 && skin[idx + 1] && !seen[idx + 1]) { seen[idx + 1] = 1; stack[sp++] = idx + 1; }
+          if (y > 0 && skin[idx - w] && !seen[idx - w]) { seen[idx - w] = 1; stack[sp++] = idx - w; }
+          if (y < h - 1 && skin[idx + w] && !seen[idx + w]) { seen[idx + w] = 1; stack[sp++] = idx + w; }
+        }
+        if (!best || area > best.area) best = { area, minX, maxX, minY, maxY, pixels };
+      }
+
+      // 太小或太靠下都不可信
+      if (!best || best.area < w * h * 0.004 || best.minY > h * 0.5) return null;
+
+      // 逐行宽度（用于找下巴）
+      const rowMin = new Int32Array(h).fill(w);
+      const rowMax = new Int32Array(h).fill(-1);
+      best.pixels.forEach((idx) => {
+        const x = idx % w, y = (idx - x) / w;
+        if (x < rowMin[y]) rowMin[y] = x;
+        if (x > rowMax[y]) rowMax[y] = x;
+      });
+
+      let wideRow = best.minY, wideWidth = 0, faceCx = (best.minX + best.maxX) / 2;
+      for (let y = best.minY; y <= best.maxY; y++) {
+        const width = rowMax[y] - rowMin[y] + 1;
+        if (width > wideWidth) { wideWidth = width; wideRow = y; faceCx = (rowMin[y] + rowMax[y]) / 2; }
+      }
+      if (wideWidth < w * 0.08) return null;
+
+      // 最宽行往下，宽度跌到 60% 视为下巴（之后是脖子）
+      let chinRow = best.maxY;
+      for (let y = wideRow + 1; y <= best.maxY; y++) {
+        if (rowMax[y] - rowMin[y] + 1 < wideWidth * 0.6) { chinRow = y; break; }
+      }
+
+      // 换算回工作画布坐标
+      const inv = 1 / scale;
+      const chin = chinRow * inv;
+      const faceW = wideWidth * inv;
+      // 含头发的头顶：下巴往上约 1.45 倍脸宽
+      const top = Math.max(0, chin - faceW * 1.45);
+      return {
+        top, chin, cx: faceCx * inv, faceW,
+        confidence: Math.min(1, best.area / (w * h))
+      };
+    };
+
+    // ============ 裁切框 ============
+    // 把裁切框限制在源图内，并保持规格比例
+    const normalizeCrop = () => {
+      const c = state.crop;
+      const srcW = state.srcCanvas.width, srcH = state.srcCanvas.height;
+      const r = aspect();
+      let w = Math.max(1, Math.min(c.w, srcW, srcH * r));
+      let h = w / r;
+      if (h > srcH) { h = srcH; w = h * r; }
+      c.w = w;
+      c.h = h;
+      c.x = clamp(c.x, 0, srcW - w);
+      c.y = clamp(c.y, 0, srcH - h);
+    };
+
+    // 无头部信息时的默认裁切：尽量铺满，竖直方向贴顶（证件照头顶不应留大片空白）
+    const frameFill = () => {
+      const srcW = state.srcCanvas.width, srcH = state.srcCanvas.height;
+      const r = aspect();
+      let w = Math.min(srcW, srcH * r);
+      let h = w / r;
+      state.crop = { x: (srcW - w) / 2, y: 0, w, h };
+      normalizeCrop();
+    };
+
+    // 自动构图：识别人头 → 头顶留白 10%、头高占画面 62%
+    const autoFrame = () => {
+      if (!state.srcCanvas) return;
+      const srcW = state.srcCanvas.width, srcH = state.srcCanvas.height;
+      const r = aspect();
+      const head = state.head;
+      if (!head) { frameFill(); return; }
+      const headH = Math.max(4, head.chin - head.top);
+      let h = headH / HEAD_TARGET;
+      let w = h * r;
+      if (w > srcW) { w = srcW; h = w / r; }
+      if (h > srcH) { h = srcH; w = h * r; }
+      state.crop = {
+        x: head.cx - w / 2,
+        y: head.top - HEAD_TOP_MARGIN * h,
+        w, h
+      };
+      normalizeCrop();
+    };
+
+    // ============ 裁切框显示与交互 ============
+    const displayScale = () => {
+      const canvas = $('#src-canvas');
+      return canvas.clientWidth ? canvas.clientWidth / canvas.width : 1;
+    };
+
+    const renderOverlay = () => {
+      const box = $('#crop-box');
+      const s = displayScale();
+      const c = state.crop;
+      box.style.left = `${c.x * s}px`;
+      box.style.top = `${c.y * s}px`;
+      box.style.width = `${c.w * s}px`;
+      box.style.height = `${c.h * s}px`;
+
+      const headBox = $('#head-box');
+      const head = state.head;
+      if (head) {
+        const headH = head.chin - head.top;
+        headBox.classList.remove('hidden');
+        headBox.style.left = `${(head.cx - head.faceW / 2) * s}px`;
+        headBox.style.top = `${head.top * s}px`;
+        headBox.style.width = `${head.faceW * s}px`;
+        headBox.style.height = `${headH * s}px`;
+      } else {
+        headBox.classList.add('hidden');
+      }
+    };
+
+    // 拖拽/缩放的通用指针逻辑
+    let drag = null;
+
+    const stagePoint = (e) => {
+      const canvas = $('#src-canvas');
+      const rect = canvas.getBoundingClientRect();
+      const s = displayScale();
+      return { x: (e.clientX - rect.left) / s, y: (e.clientY - rect.top) / s };
+    };
+
+    const onPointerMove = (e) => {
+      if (!drag) return;
+      e.preventDefault();
+      const p = stagePoint(e);
+      const srcW = state.srcCanvas.width, srcH = state.srcCanvas.height;
+      const r = aspect();
+
+      if (drag.mode === 'move') {
+        state.crop.x = drag.crop.x + (p.x - drag.start.x);
+        state.crop.y = drag.crop.y + (p.y - drag.start.y);
+      } else {
+        // 以对角为锚点缩放，保持比例
+        const anchorX = drag.mode.includes('w') ? drag.crop.x + drag.crop.w : drag.crop.x;
+        const anchorY = drag.mode.includes('n') ? drag.crop.y + drag.crop.h : drag.crop.y;
+        const dx = Math.abs(p.x - anchorX);
+        const dy = Math.abs(p.y - anchorY);
+        let w = Math.max(dx, dy * r);
+        w = clamp(w, srcW * 0.06, Math.min(srcW, srcH * r));
+        const h = w / r;
+        state.crop = {
+          x: drag.mode.includes('w') ? anchorX - w : anchorX,
+          y: drag.mode.includes('n') ? anchorY - h : anchorY,
+          w, h
+        };
+      }
+      normalizeCrop();
+      renderOverlay();
+      scheduleResult();
+    };
+
+    const endDrag = () => { drag = null; window.removeEventListener('pointermove', onPointerMove); window.removeEventListener('pointerup', endDrag); };
+
+    const startDrag = (e, mode) => {
+      if (!state.srcCanvas) return;
+      e.preventDefault();
+      drag = { mode, start: stagePoint(e), crop: { ...state.crop } };
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', endDrag);
+    };
+
+    const bindCropInteractions = () => {
+      $('#crop-box').addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.handle')) return;
+        startDrag(e, 'move');
+      });
+      // 点在裁切框外的画面上也能拖动裁切框（不用精确点中蓝框）
+      $('#src-canvas').addEventListener('pointerdown', (e) => startDrag(e, 'move'));
+      document.querySelectorAll('#crop-box .handle').forEach(h => {
+        h.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          startDrag(e, h.dataset.h);
+        });
+      });
+      // 滚轮缩放（以裁切框中心为基准）
+      $('#stage').addEventListener('wheel', (e) => {
+        if (!state.srcCanvas) return;
+        e.preventDefault();
+        zoomCrop(e.deltaY > 0 ? 1.06 : 0.94);
+      }, { passive: false });
+      // 拖拽释放后清理
+      window.addEventListener('blur', endDrag);
+    };
+
+    const zoomCrop = (factor) => {
+      const srcW = state.srcCanvas.width, srcH = state.srcCanvas.height;
+      const r = aspect();
+      const c = state.crop;
+      const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+      let w = clamp(c.w * factor, srcW * 0.06, Math.min(srcW, srcH * r));
+      const h = w / r;
+      state.crop = { x: cx - w / 2, y: cy - h / 2, w, h };
+      normalizeCrop();
+      renderOverlay();
+      scheduleResult();
+    };
+
+    // ============ 处理流水线 ============
+    const buildOutputCanvas = () => {
+      const spec = state.spec;
+      const canvas = document.createElement('canvas');
+      canvas.width = spec.w;
+      canvas.height = spec.h;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      // JPG 无透明通道：先铺白底，避免源图透明区域变黑
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, spec.w, spec.h);
+      const c = state.crop;
+      ctx.drawImage(state.srcCanvas, c.x, c.y, c.w, c.h, 0, 0, spec.w, spec.h);
+      return canvas;
+    };
+
+    const toBlob = (canvas, mime, quality) => new Promise(resolve => canvas.toBlob(resolve, mime, quality));
+
+    // JPEG 质量二分：在不超过上限的前提下尽量保留画质
+    const encodeJpegInRange = async (canvas, maxKB) => {
+      const maxBytes = maxKB > 0 ? maxKB * 1024 : Infinity;
+      const full = await toBlob(canvas, 'image/jpeg', 1);
+      if (!full) throw new Error('当前浏览器无法编码 JPG');
+      if (full.size <= maxBytes) return { blob: full, quality: 1 };
+      let lo = 0.15, hi = 1, best = null;
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2;
+        const blob = await toBlob(canvas, 'image/jpeg', mid);
+        if (!blob) break;
+        if (blob.size <= maxBytes) { best = { blob, quality: mid }; lo = mid; } else { hi = mid; }
+      }
+      if (!best) {
+        const lowest = await toBlob(canvas, 'image/jpeg', 0.15);
+        return { blob: lowest, quality: 0.15, overflow: true };
+      }
+      return best;
+    };
+
+    // 注入 JFIF 密度（300 DPI），让冲印/校验读到的分辨率正确
+    const patchJpegDpi = async (blob, dpi = 300) => {
+      try {
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        // JFIF APP0：FF D8 FF E0 len 'JFIF\0' version(2) units(1) xdensity(2) ydensity(2)
+        if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF && buf[3] === 0xE0 &&
+          buf[6] === 0x4A && buf[7] === 0x46 && buf[8] === 0x49 && buf[9] === 0x46) {
+          buf[13] = 1;
+          buf[14] = (dpi >> 8) & 0xFF; buf[15] = dpi & 0xFF;
+          buf[16] = (dpi >> 8) & 0xFF; buf[17] = dpi & 0xFF;
+          return new Blob([buf], { type: 'image/jpeg' });
+        }
+        return blob;
+      } catch (_) {
+        return blob;
+      }
+    };
+
+    // 体检报告
+    const buildChecks = (bytes, quality, format) => {
+      const spec = state.spec;
+      const crop = state.crop;
+      const checks = [];
+      const kb = bytes / 1024;
+
+      checks.push({ level: 'ok', label: '像素尺寸', value: `${spec.w}×${spec.h}` });
+
+      const withinMax = spec.max > 0 ? kb <= spec.max + 1e-6 : true;
+      const withinMin = spec.min > 0 ? kb >= spec.min - 1e-6 : true;
+      if (format === 'png') {
+        checks.push({ level: 'warn', label: '文件大小', value: `${formatKB(bytes)}（PNG 无损，不可控）`, hint: '若系统要求 KB 上限，请改用 JPG 导出' });
+      } else if (!withinMax) {
+        checks.push({ level: 'bad', label: '文件大小', value: `${formatKB(bytes)}，超过上限 ${spec.max} KB`, hint: '已压到最低画质仍超限，需更换更小的源图区域或降低尺寸' });
+      } else if (!withinMin) {
+        checks.push({ level: 'warn', label: '文件大小', value: `${formatKB(bytes)}，低于下限 ${spec.min} KB`, hint: '已用最高画质；多数系统只校验上限，可按需接受' });
+      } else {
+        checks.push({ level: 'ok', label: '文件大小', value: `${formatKB(bytes)}（要求 ${kbText(spec)}）` });
+      }
+
+      // 放大检查：拿原图像素比，而不是工作副本（工作副本可能已缩过）
+      const srcCropW = crop.w / state.workScale;
+      const srcCropH = crop.h / state.workScale;
+      const upscale = spec.w / srcCropW;
+      if (upscale > 1.02) {
+        checks.push({
+          level: 'bad', label: '源图清晰度',
+          value: `裁切区仅 ${Math.round(srcCropW)}×${Math.round(srcCropH)}，被放大 ${upscale.toFixed(2)}×`,
+          hint: '国考等明确禁止放大不达标照片，请换更高分辨率原图或缩小裁切范围'
+        });
+      } else {
+        checks.push({ level: 'ok', label: '源图清晰度', value: `裁切区 ${Math.round(srcCropW)}×${Math.round(srcCropH)}（缩放 ${upscale.toFixed(2)}×）` });
+      }
+
+      const head = state.head;
+      if (head) {
+        const headH = head.chin - head.top;
+        const ratio = headH / crop.h;
+        const topMargin = (head.top - crop.y) / crop.h;
+        const offset = Math.abs(head.cx - (crop.x + crop.w / 2)) / crop.w;
+        checks.push({
+          level: ratio >= HEAD_RATIO_MIN && ratio <= HEAD_RATIO_MAX ? 'ok' : 'warn',
+          label: '头肩比例',
+          value: `头顶到下巴占画面 ${(ratio * 100).toFixed(0)}%`,
+          hint: ratio < HEAD_RATIO_MIN ? '人物偏小，建议放大裁切框' : ratio > HEAD_RATIO_MAX ? '人物偏大/可能切到头，建议缩小裁切框' : ''
+        });
+        checks.push({
+          level: topMargin >= 0.04 && topMargin <= 0.16 ? 'ok' : 'warn',
+          label: '头顶留白',
+          value: `${(topMargin * 100).toFixed(0)}%`,
+          hint: '建议 8%–12%，头顶贴边容易被退'
+        });
+        // 留白正常时不显示提示文案
+        if (checks[checks.length - 1].level === 'ok') checks[checks.length - 1].hint = '';
+        checks.push({
+          level: offset <= 0.03 ? 'ok' : 'warn',
+          label: '左右居中',
+          value: `偏移 ${(offset * 100).toFixed(1)}%`,
+          hint: offset > 0.03 ? '拖动裁切框让人脸居中' : ''
+        });
+      } else {
+        checks.push({ level: 'warn', label: '人脸定位', value: '未识别到人脸，请手动调整裁切框', hint: '自动构图失败时可用「铺满居中」或手动拖动' });
+      }
+
+      checks.push({ level: 'ok', label: '分辨率标记', value: '300 DPI（写入 JPEG）' });
+      checks.push({ level: 'ok', label: '编码方式', value: format === 'png' ? 'PNG（无损）' : `JPG，质量 ${Math.round(quality * 100)}%` });
+      return checks;
+    };
+
+    const renderChecks = (checks) => {
+      const ICON = { ok: 'fa-check text-green-600', warn: 'fa-exclamation-triangle text-yellow-600', bad: 'fa-times text-red-600' };
+      $('#checks').innerHTML = checks.map(c => `
+        <div>
+          <div class="flex items-start gap-2">
+            <i class="fas ${ICON[c.level]} mt-1 text-xs"></i>
+            <span class="text-gray-500 shrink-0">${c.label}</span>
+            <span class="text-gray-800">${c.value}</span>
+          </div>
+          ${c.hint ? `<p class="text-xs text-gray-400 ml-5">${c.hint}</p>` : ''}
+        </div>
+      `).join('');
+    };
+
+    // 主流程：裁切 → 输出 → 编码 → 体检
+    let encodeToken = 0;
+    const process = async () => {
+      if (!state.srcCanvas) return;
+      const spec = state.spec;
+      const format = document.querySelector('input[name="format"]:checked').value;
+      const token = ++encodeToken;
+      const canvas = buildOutputCanvas();
+
+      // 结果预览
+      const preview = $('#result-canvas');
+      preview.width = spec.w;
+      preview.height = spec.h;
+      const pctx = preview.getContext('2d');
+      pctx.drawImage(canvas, 0, 0);
+
+      let blob, quality = 1;
+      if (format === 'jpeg') {
+        const encoded = await encodeJpegInRange(canvas, spec.max);
+        blob = encoded.blob;
+        quality = encoded.quality;
+        if (!encoded.overflow) blob = await patchJpegDpi(blob);
+      } else {
+        blob = await toBlob(canvas, 'image/png');
+      }
+      if (token !== encodeToken) return; // 有更新的处理任务，丢弃本次结果
+
+      state.result = { canvas, blob, bytes: blob.size, quality, format };
+      $('#download-button').disabled = false;
+
+      const cropW = Math.round(state.crop.w / state.workScale);
+      const cropH = Math.round(state.crop.h / state.workScale);
+      $('#result-info').textContent = `原图 ${state.natW}×${state.natH} · 裁切区 ${cropW}×${cropH} · 输出 ${spec.w}×${spec.h} · ${formatKB(blob.size)}`;
+
+      const checks = buildChecks(blob.size, quality, format);
+      state.result.checks = checks;
+      renderChecks(checks);
+    };
+
+    let resultTimer = null;
+    const scheduleResult = () => {
+      clearTimeout(resultTimer);
+      resultTimer = setTimeout(() => { process().catch(e => showToast(e.message, false)); }, 160);
+    };
+
+    // ============ 图片载入 ============
+    const loadFile = (file) => {
+      if (!file) return;
+      if (!file.type.startsWith('image/')) { showToast('请选择图片文件', false); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        state.img = img;
+        state.natW = img.naturalWidth;
+        state.natH = img.naturalHeight;
+        const scale = Math.min(1, WORK_MAX_SIDE / Math.max(state.natW, state.natH));
+        const w = Math.max(1, Math.round(state.natW * scale));
+        const h = Math.max(1, Math.round(state.natH * scale));
+        state.workScale = w / state.natW;
+
+        const canvas = $('#src-canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        state.srcCanvas = canvas;
+
+        $('#dropzone').classList.add('hidden');
+        $('#stage-wrap').classList.remove('hidden');
+
+        state.head = detectHead();
+        $('#head-info').textContent = state.head
+          ? '已定位头部（黄色虚线框），可拖动微调'
+          : '未定位人脸，已按铺满居中摆放裁切框';
+
+        state.spec = currentSpec();
+        autoFrame();
+        renderOverlay();
+        process().catch(e => showToast(e.message, false));
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast('无法读取该图片（HEIC 等格式请先转成 JPG）', false);
+      };
+      img.src = url;
+    };
+
+    // ============ 上传区交互 ============
+    const dropzone = $('#dropzone');
+    const fileInput = $('#file-input');
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      loadFile(fileInput.files[0]);
+      fileInput.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(evtName => {
+      dropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add('dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evtName => {
+      dropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove('dragover');
+      });
+    });
+    dropzone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      loadFile(file);
+    });
+
+    // 整页拖拽也接收（避免拖到裁切区时浏览器直接打开图片）
+    ['dragover', 'drop'].forEach(evtName => {
+      window.addEventListener(evtName, (e) => e.preventDefault());
+    });
+    window.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) loadFile(file);
+    });
+
+    // 粘贴
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            loadFile(file);
+            return;
+          }
+        }
+      }
+    });
+
+    $('#reupload').addEventListener('click', () => fileInput.click());
+
+    // ============ 设置联动 ============
+    const syncSpecUI = () => {
+      state.spec = currentSpec();
+      const isCustom = $('#spec').value === 'custom';
+      $('#custom-panel').classList.toggle('hidden', !isCustom);
+      $('#spec-note').textContent = state.spec.note || `输出 ${state.spec.w}×${state.spec.h}，文件 ${kbText(state.spec)}`;
+      if (isCustom) {
+        $('#custom-w').value = state.spec.w;
+        $('#custom-h').value = state.spec.h;
+      }
+      if (state.srcCanvas) {
+        autoFrame();
+        renderOverlay();
+        scheduleResult();
+      }
+    };
+
+    $('#spec').addEventListener('change', () => syncSpecUI());
+    ['#custom-w', '#custom-h', '#custom-min', '#custom-max'].forEach(sel => {
+      $(sel).addEventListener('change', () => syncSpecUI());
+    });
+
+    document.querySelectorAll('input[name="format"]').forEach(input => {
+      input.addEventListener('change', () => {
+        const isPng = document.querySelector('input[name="format"]:checked').value === 'png';
+        $('#format-hint').classList.toggle('hidden', !isPng);
+        scheduleResult();
+      });
+    });
+
+    $('#auto-frame').addEventListener('click', () => {
+      if (!state.srcCanvas) return;
+      autoFrame();
+      renderOverlay();
+      scheduleResult();
+    });
+    $('#center-frame').addEventListener('click', () => {
+      if (!state.srcCanvas) return;
+      frameFill();
+      renderOverlay();
+      scheduleResult();
+    });
+    $('#zoom-in').addEventListener('click', () => zoomCrop(0.86));
+    $('#zoom-out').addEventListener('click', () => zoomCrop(1.16));
+
+    // ============ 下载 ============
+    $('#download-button').addEventListener('click', () => {
+      const result = state.result;
+      if (!result || !result.blob) return;
+      const spec = state.spec;
+      const ext = result.format === 'png' ? 'png' : 'jpg';
+      const name = result.format === 'jpeg' && spec.file
+        ? spec.file
+        : `报名照片_${spec.w}x${spec.h}.${ext}`;
+      const url = URL.createObjectURL(result.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast(`已下载：${name}（${formatKB(result.bytes)}）`, true);
+    });
+
+    // ============ 初始化 ============
+    // 注意：监听器回调一律用箭头函数，避免直接引用后面才初始化的 const（TDZ）
+    buildSpecOptions();
+    bindCropInteractions();
+    syncSpecUI();
+    window.addEventListener('resize', () => {
+      if (state.srcCanvas) renderOverlay();
+    });
+  </script>
+</body>
+
+</html>

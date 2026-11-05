@@ -10,6 +10,8 @@ blackmyth_wukong.html           # ① 黑神话悟空展票务监控页面
 blackmyth_wukong.json           # ① Apifox API 集合导出（接口定义，仅供查阅）
 BLACKMYTH_WUKONG.md             # ① 抢票平台设计文档（含 V1 监控系统实现说明）
 mygo_avemujica2025.html         # ② 鸡狗对邦场贩数据展示页（~380KB，数据内嵌）
+pintu.html                      # ⑤ 图片拼接工具（多图合并/对齐/导出）
+zhengjianzhao.html              # ⑥ 国考/省考报名照片处理（规格裁切 + 压 KB + 导出）
 JR/
   orangeSpeedCheck_v3.js        # ③ 赛博新干线测速 Tampermonkey 脚本
   CyberShinKansen.js            # ③ 赛博新干线表单自动填写脚本
@@ -43,6 +45,16 @@ oshi-tabi/                      # ④ 「推し旅」Bang Dream 10周年×JR东�
 - `jsConfig/config.js` 中 `API_KEY` / `API_SECRET` 为仓库既有内容（镜像自带），属敏感凭据：**不要新增、更换或外泄更多凭据**；改动时保持 `DEV=false`、`devmode=""` 的线上模式。
 - poppin_party 下 `certificate/`（证书生成）与 `certificate_used/`（已用证书）是两个独立页面，链接回跳逻辑曾出过 bug（见提交 24342b8）。
 
+### ⑤ 图片拼接（pintu.html）
+- 点击/拖拽/粘贴多图 → 横/纵拼接 → 导出 PNG/JPG/WebP；合并预览按长边 900px 缩放绘制。
+- 脚本内所有监听器回调必须写成箭头函数：直接传后面 `const` 声明的函数引用会触发 TDZ，整段脚本初始化中断（见提交 f6f77c1）。
+
+### ⑥ 国考/省考报名照片处理（zhengjianzhao.html）
+- **只做格式处理**：按规格裁切（比例锁定，不拉伸）→ 精确输出像素 → JPEG 质量二分压到目标 KB 区间 → 写入 300 DPI → 下载；不做抠图/换底色（曾计划加，已按需求砍掉）。
+- 规格预设（国考/江苏/福建/广东等/通用尺寸/自定义）均为**常见口径**，页面已标注「以本省公告为准」。国考官方口径：蓝底或白底、JPG、宽≥295、高≥413，官方照片处理工具保存后约 10KB，且**禁止放大不达标照片**（体检报告会因此报警）。
+- 自动构图靠 YCbCr 肤色最大连通域估算头顶/下巴，仅用于摆放裁切框；识别失败则铺满居中。
+- 工作副本长边限制 2400px 省内存，「源图清晰度」检查用 `crop.w / workScale` 换算回原图像素，避免误报放大。
+
 ## 约定与注意事项
 
 - **提交信息**：沿用仓库现有风格 —— Conventional Commits 前缀（`feat:` / `fix:` / `style:` / `update:`），中英混合描述，单行简洁即可。
@@ -56,6 +68,7 @@ oshi-tabi/                      # ④ 「推し旅」Bang Dream 10周年×JR东�
 
 - 本地预览：直接用浏览器打开 HTML 文件即可（oshi-tabi 用 `python -m http.server` 起本地服务效果更好）。
 - 发布：`git add -A && git commit -m "update: 说明" && git push origin main`，GitHub Pages 自动部署。
+- 端到端测试：仓库外的 `~/pintu-test/`（puppeteer-core + pngjs）——`node test-pintu.js`、`node test-zhengjianzhao.js`，页面内可直接读顶层 `const` 变量（如 `state`、`images`）当状态探针。
 
 ## 故障排障：站点 404 / 部署卡住
 
