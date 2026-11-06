@@ -12,6 +12,11 @@ BLACKMYTH_WUKONG.md             # ① 抢票平台设计文档（含 V1 监控�
 mygo_avemujica2025.html         # ② 鸡狗对邦场贩数据展示页（~380KB，数据内嵌）
 pintu.html                      # ⑤ 图片拼接工具（多图合并/对齐/导出）
 zhengjianzhao.html              # ⑥ 国考/省考报名照片处理（规格裁切 + 压 KB + 导出）
+cuowei-quant/                   # ⑦ 《错位的量化金融》读书镜像（12 章，预渲染 HTML）
+  index.html                    # ⑦ 系列目录页
+  ch01.html … ch12.html         # ⑦ 各章正文（已预渲染 KaTeX 公式）
+  assets/style.css              # ⑦ 阅读页样式（无框架，含深色模式）
+  assets/app.js                 # ⑦ 深色模式 / 阅读进度 / 目录高亮 / 代码复制 / 键盘翻页
 JR/
   orangeSpeedCheck_v3.js        # ③ 赛博新干线测速 Tampermonkey 脚本
   CyberShinKansen.js            # ③ 赛博新干线表单自动填写脚本
@@ -54,6 +59,14 @@ oshi-tabi/                      # ④ 「推し旅」Bang Dream 10周年×JR东�
 - 规格预设（国考/江苏/福建/广东等/通用尺寸/自定义）均为**常见口径**，页面已标注「以本省公告为准」。国考官方口径：蓝底或白底、JPG、宽≥295、高≥413，官方照片处理工具保存后约 10KB，且**禁止放大不达标照片**（体检报告会因此报警）。
 - 自动构图靠 YCbCr 肤色最大连通域估算头顶/下巴，仅用于摆放裁切框；识别失败则铺满居中。
 - 工作副本长边限制 2400px 省内存，「源图清晰度」检查用 `crop.w / workScale` 换算回原图像素，避免误报放大。
+
+### ⑦ 错位的量化金融读书镜像（cuowei-quant/）
+- 知乎作者「栀染」的量化专栏全 12 章镜像，原文托管于 zhuanlan.zhihu.com（作者主页 <https://www.zhihu.com/people/ysrlxfu>），页脚保留原文链接，文责与版权归原作者。
+- **预渲染静态页**：本地用 jsdom + Turndown + KaTeX 把 Markdown 转成 HTML 后提交，仓库里不跑任何构建。增删章节或改模板要重新生成后再推，别在 HTML 上手改正文。
+- 公式在生成阶段就渲染成 KaTeX HTML，页面只额外从 jsDelivr 引入 KaTeX 的 CSS；highlight.js 也从 CDN 加载，语言在浏览器端自动识别（知乎导出的代码块语言标记一律是 `text`）。
+- 功能：深色模式（localStorage 记忆）、阅读进度条、右侧目录 scrollspy、代码块复制按钮、`←`/`→` 键盘翻章。
+- 章节间导航（`ch01 → ch12`）由生成脚本按章节号自动生成；章节号与标题即文件名，重命名前先看 `index.html` 里的卡片列表。
+- Markdown 源文件不入库，保留在本地 `D:/Code/错位的量化金融/`。
 
 ## 约定与注意事项
 
